@@ -1,6 +1,7 @@
 """
 Test that the PERT distribution is equivalent to the modified PERT distribution with ``lambd=4``.
 """
+
 import numpy as np
 import pytest
 
@@ -26,7 +27,7 @@ def pert(params):
         "stats",
         "median",
         "support",
-    ]
+    ],
 )
 def method(request):
     """The method to test"""

@@ -3,6 +3,7 @@ Parametrized tests for the modified PERT distribution.
 Since it's a generalization of the PERT distribution, we don't need to repeat everything for the PERT distribution.
 The generalization is tested in ``test_generalization.py``.
 """
+
 import numpy as np
 import pytest
 import scipy
@@ -21,23 +22,42 @@ def mpert(params, lambd):
 
 
 class TestKnownProperties:
-    def test_mode(self, mpert, params, lambd):
+    def test_mode(self, mpert, params):
         """The mode is the mode parameter."""
         mini, want_mode, maxi = params
 
         # Get the mode by numerically maximizing the pdf
         fmin = lambda x: -mpert.pdf(x)
         x0 = mini + (maxi - mini) / 2
-        optimize_result = scipy.optimize.minimize(fmin, x0=x0, bounds=[(mini, maxi)], tol=1e-12)
+        optimize_result = scipy.optimize.minimize(
+            fmin,
+            x0=x0,
+            bounds=[(mini, maxi)],
+            tol=1e-10,
+            method="trust-constr",
+        )
         if not optimize_result.success:
-            raise RuntimeError("Numerical optimization failed")
+            msg = (
+                f"scipy config: {scipy.show_config(mode='dicts')}\n"
+                f"Function value: {optimize_result.fun}\n"
+                f"Gradient norm: {np.linalg.norm(optimize_result.jac) if optimize_result.jac is not None else 'N/A'}\n"
+                f"Iterations: {optimize_result.nit}\n"
+                f"Function evaluations: {optimize_result.nfev}\n"
+                f"pdf at x0: {mpert.pdf(x0)}\n"
+                f"pdf at mini: {mpert.pdf(mini)}\n"
+                f"pdf at maxi: {mpert.pdf(maxi)}\n"
+                f"Status: {optimize_result.status}"
+                f"\nMessage:\n{optimize_result.message}"
+            )
+            raise RuntimeError(msg)
+
         mode = optimize_result.x[0]
 
         assert mode == pytest.approx(want_mode, abs=1.5e-6, rel=1e-5)
 
     def test_support(self, mpert, params, lambd):
         """The support is the interval [mini, maxi]."""
-        mini, mode, maxi = params
+        mini, _mode, maxi = params
         assert mpert.support() == (mini, maxi)
 
 
@@ -63,8 +83,7 @@ class TestClosedFormExpressions:
         closed_form = mpert.stats(moments="s")  # This eventually calls our closed-form formula
         numerical = mpert.expect(
             # Fisher's skewness: third standardized moment
-            lambda x: ((x - mpert.mean()) / mpert.std())
-            ** 3
+            lambda x: ((x - mpert.mean()) / mpert.std()) ** 3,
         )
         assert closed_form == pytest.approx(numerical)
 
@@ -79,7 +98,7 @@ class TestRvs:
         return mpert.rvs(size=100_000)
 
     def test_rvs_support(self, rvs, mpert, params, lambd):
-        mini, mode, maxi = params
+        mini, _mode, maxi = params
         assert np.all((rvs >= mini) & (rvs <= maxi))
 
     def test_rvs_moments(self, rvs, mpert, params, lambd):
